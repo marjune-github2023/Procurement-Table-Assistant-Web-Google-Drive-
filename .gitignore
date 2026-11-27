@@ -1,0 +1,16 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local procurement PDFs and HTML data files
+*.pdf
+*.thml
+04142026/
+11122026/
+11182026/
+11232026/
+11272026/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

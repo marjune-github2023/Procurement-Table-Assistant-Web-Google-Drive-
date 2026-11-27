@@ -1,0 +1,1584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Procurement Table Assistant (Web + Google Drive)</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #f1f5f9;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+    .nav-tabs .nav-link.active {
+      font-weight: 600;
+      border-bottom: 3px solid #2563eb;
+      color: #1e40af;
+    }
+    .form-label {
+      font-weight: 600;
+      color: #334155;
+    }
+    .drive-file-row:hover {
+      background-color: #f8fafc;
+    }
+    .code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre;
+      padding: 14px;
+    }
+    .folder-item {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+    .folder-item:hover {
+      background-color: #eff6ff;
+    }
+    .badge-status {
+      font-size: 0.75rem;
+    }
+    .web-preview-box {
+      max-height: 520px;
+      overflow: auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 16px;
+    }
+    .web-preview-box h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 1rem;
+      border-bottom: 2px solid #2563eb;
+      padding-bottom: 4px;
+    }
+    .web-preview-box h4 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #1e40af;
+      margin-top: 0.85rem;
+    }
+    .web-preview-box table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      margin-bottom: 1rem;
+    }
+    .web-preview-box th,
+    .web-preview-box td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 8px;
+      vertical-align: top;
+    }
+    .web-preview-box th {
+      background-color: #f1f5f9;
+      color: #1e293b;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .web-preview-box td.cell-missing {
+      background-color: #fee2e2 !important;
+      border: 1.5px dashed #ef4444 !important;
+      color: #b91c1c;
+      font-weight: 600;
+    }
+    .web-preview-box tr.row-has-missing {
+      background-color: #fffbeb;
+    }
+  </style>
+</head>
+<body class="py-4">
+  <div class="container" style="max-width: 1080px;">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+      <div>
+        <h3 class="mb-0 fw-bold text-dark">Procurement Table Assistant</h3>
+        <small class="text-muted">Google Drive Sign-In • Browser PDF OCR • Auto Year/Month • One-Click Copy HTML</small>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span id="auth_badge" class="badge text-bg-secondary">Drive: Not Signed In</span>
+        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#settingsModal">
+          ⚙ Google Client ID
+        </button>
+      </div>
+    </div>
+
+    <!-- Alert Box -->
+    <div id="alert_box" class="alert d-none alert-dismissible fade show" role="alert">
+      <span id="alert_msg"></span>
+      <button type="button" class="btn-close" onclick="hideAlert()"></button>
+    </div>
+
+    <!-- Step 1: Target HTML File Loader & Copy Bar -->
+    <div class="card mb-4">
+      <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <h6 class="fw-bold mb-0">1. Target Procurement HTML (<span id="html_status_label" class="text-primary">No file loaded — using blank 2026 template</span>)</h6>
+            <small class="text-muted">Load your existing <code>SVP.thml</code> / <code>.html</code> file, or start fresh. Future years &amp; months are created automatically.</small>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <label class="btn btn-outline-secondary btn-sm mb-0">
+              📂 Load .thml / .html
+              <input type="file" id="html_file_input" accept=".html,.thml,.htm,.txt" class="d-none" onchange="loadHtmlFile(event)" />
+            </label>
+            <button class="btn btn-outline-primary btn-sm" onclick="openPasteHtmlModal()">📋 Paste Existing HTML</button>
+            <button class="btn btn-outline-dark btn-sm" onclick="toggleHtmlPreview()">🌐 Web View / HTML Preview</button>
+            <button class="btn btn-primary btn-sm fw-semibold" onclick="copyWholeHtml()">📋 Copy Whole HTML</button>
+            <button class="btn btn-success btn-sm fw-semibold" onclick="downloadHtmlFile()">💾 Download .thml</button>
+            <button class="btn btn-outline-success btn-sm fw-semibold" onclick="saveHtmlToDrive()">☁ Save to Drive</button>
+          </div>
+        </div>
+
+        <div id="blank_html_warning" class="alert alert-warning small py-2 mb-2 d-none">
+          <strong>⚠ No past SVP entries loaded yet!</strong> You are currently on a blank template.
+          Click <strong>📂 Load .thml / .html</strong> or <strong>📋 Paste Existing HTML</strong> first so all past posted SVPs are preserved when you add new rows and copy the whole HTML.
+        </div>
+
+        <div id="html_preview_wrap" class="d-none mt-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="btn-group btn-group-sm" role="group">
+              <button type="button" class="btn btn-primary" id="btn_mode_web" onclick="switchPreviewMode('web')">🌐 Web View</button>
+              <button type="button" class="btn btn-outline-secondary" id="btn_mode_code" onclick="switchPreviewMode('code')">&lt;/&gt; Raw HTML Code</button>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+              <span id="missing_cells_badge" class="badge text-bg-success">Checking cells...</span>
+              <div class="form-check form-switch mb-0" id="filter_missing_wrap">
+                <input class="form-check-input" type="checkbox" id="filter_missing_only" onchange="renderWebPreview()" />
+                <label class="form-check-label small" for="filter_missing_only">Only rows with empty cells</label>
+              </div>
+              <small class="text-muted"><span id="html_line_count">0</span> lines, <span id="html_row_count">0</span> entries</small>
+              <button class="btn btn-link btn-sm text-danger p-0" onclick="resetHtmlTemplate()">Reset</button>
+            </div>
+          </div>
+
+          <div id="web_preview_container" class="web-preview-box"></div>
+          <pre id="html_code_preview" class="code-box mb-0 d-none"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Main Workspace Tabs -->
+    <div class="card mb-4">
+      <div class="card-header bg-white pb-0">
+        <ul class="nav nav-tabs card-header-tabs" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active" id="tab-drive-btn" data-bs-toggle="tab" data-bs-target="#tab-drive" type="button">
+              ☁ Google Drive Folder
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" id="tab-local-btn" data-bs-toggle="tab" data-bs-target="#tab-local" type="button">
+              📄 Local PDF + Manual Link
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" id="tab-manual-btn" data-bs-toggle="tab" data-bs-target="#tab-manual" type="button">
+              ✏ Manual Entry
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card-body p-4 tab-content">
+        <!-- TAB 1: GOOGLE DRIVE -->
+        <div class="tab-pane fade show active" id="tab-drive">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h5 class="fw-bold mb-1">Connect Google Drive &amp; Select Directory</h5>
+              <p class="text-muted small mb-0">Sign in with Google, pick a folder, and automatically get PDFs + share links.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <button id="btn_google_signin" class="btn btn-primary" onclick="signInGoogle()">
+                🔐 Sign in with Google Drive
+              </button>
+              <button id="btn_pick_folder" class="btn btn-outline-primary d-none" onclick="openFolderBrowser()">
+                📁 Select Drive Folder
+              </button>
+              <button id="btn_google_signout" class="btn btn-outline-secondary btn-sm d-none" onclick="signOutGoogle()">
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <div id="drive_setup_hint" class="alert alert-info small mb-3">
+            <strong>First time?</strong> Click <strong>⚙ Google Client ID</strong> in the top-right to enter your Google Cloud OAuth Client ID.
+            Note: Google Sign-In requires running on <code>http://localhost</code> (e.g. <code>launch_static_web.bat</code>) or an <code>https://</code> website—not <code>file://</code>.
+          </div>
+
+          <!-- Selected Folder Info -->
+          <div id="drive_folder_bar" class="d-none border rounded p-3 bg-light mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div>
+                <span class="text-muted small">Selected Folder:</span>
+                <strong id="selected_folder_name" class="ms-1">—</strong>
+                <span id="drive_pdf_count" class="badge text-bg-primary ms-2">0 PDFs</span>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="btn btn-outline-secondary btn-sm" onclick="refreshCurrentFolder()">🔄 Refresh</button>
+                <button class="btn btn-success btn-sm fw-semibold" id="btn_batch_drive" onclick="batchProcessDriveFolder()">
+                  ⚡ Scan &amp; Add All PDFs in Folder
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Drive PDF List -->
+          <div id="drive_files_container" class="d-none">
+            <div class="table-responsive border rounded">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>PDF File</th>
+                    <th>Share Link</th>
+                    <th class="text-end" style="width: 190px;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="drive_files_tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: LOCAL PDF + LINK -->
+        <div class="tab-pane fade" id="tab-local">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label">Select Local PDF File</label>
+              <input type="file" class="form-control" id="local_pdf_input" accept="application/pdf,.pdf" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Google Drive Share Link</label>
+              <input type="url" class="form-control" id="local_drive_link" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" />
+            </div>
+          </div>
+          <button class="btn btn-primary w-100 py-2 fw-semibold" id="btn_scan_local" onclick="scanLocalPdf()">
+            🔍 Scan &amp; Extract Fields from PDF (Browser OCR)
+          </button>
+        </div>
+
+        <!-- TAB 3: MANUAL ENTRY -->
+        <div class="tab-pane fade" id="tab-manual">
+          <p class="text-muted small mb-2">Fill out or paste fields manually below and click <strong>Add Row to HTML Table</strong>.</p>
+          <button class="btn btn-outline-primary btn-sm" onclick="openEmptyReviewForm()">Open Blank Entry Form</button>
+        </div>
+
+        <!-- OCR Progress -->
+        <div id="ocr_progress" class="d-none mt-4 p-3 border rounded bg-light text-center">
+          <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
+          <span id="ocr_status_text" class="fw-semibold text-secondary">Preparing PDF...</span>
+          <div class="progress mt-2" style="height: 6px;">
+            <div id="ocr_progress_bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 15%"></div>
+          </div>
+        </div>
+
+        <!-- Review & Confirm Form -->
+        <div id="review_form" class="d-none mt-4 border rounded p-3 bg-light">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold mb-0 text-secondary">Review &amp; Confirm Extracted Fields</h5>
+            <button type="button" class="btn-close" onclick="document.getElementById('review_form').classList.add('d-none')"></button>
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-md-4">
+              <label class="form-label small">Quotation No.</label>
+              <input type="text" class="form-control form-control-sm" id="f_quot" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">BAC RES. No.</label>
+              <input type="text" class="form-control form-control-sm" id="f_bac" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">PR No.</label>
+              <input type="text" class="form-control form-control-sm" id="f_pr" />
+            </div>
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-md-3">
+              <label class="form-label small">Approved Budget (ABC)</label>
+              <input type="text" class="form-control form-control-sm" id="f_abc" placeholder="PHP 0.00" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Mode of Procurement</label>
+              <input type="text" class="form-control form-control-sm" id="f_mode" value="NP-SVP" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Source of Fund</label>
+              <input type="text" class="form-control form-control-sm" id="f_fund" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Delivery Period</label>
+              <input type="text" class="form-control form-control-sm" id="f_delivery" value="60 Calendar Days" />
+            </div>
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-md-4">
+              <label class="form-label small">Date Posted (sets Year &amp; Month)</label>
+              <input type="text" class="form-control form-control-sm" id="f_date" placeholder="November 27, 2026" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">Quotation Period Until</label>
+              <input type="text" class="form-control form-control-sm" id="f_deadline" placeholder="December 2, 2026 12:00 NN" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">PDF Filename (for tooltip)</label>
+              <input type="text" class="form-control form-control-sm" id="f_filename" placeholder="CLA-SVP-2026-0395.pdf" />
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small">Downloadable Link (Google Drive)</label>
+            <input type="url" class="form-control form-control-sm" id="f_link" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small">Purpose / Project Description</label>
+            <textarea class="form-control form-control-sm" id="f_purpose" rows="2"></textarea>
+          </div>
+
+          <button class="btn btn-success w-100 py-2 fw-bold" onclick="insertCurrentFormRow()">
+            ✔ Add Row to HTML Table (Auto-Creates Year/Month if Needed)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste Existing HTML Modal -->
+  <div class="modal fade" id="pasteHtmlModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Paste Existing Procurement HTML</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-2">
+            Paste the full existing HTML from your website or <code>SVP.thml</code> file below. New entries will be inserted into this HTML so all past posted SVPs stay intact when you click <strong>Copy Whole HTML</strong>.
+          </p>
+          <textarea id="paste_html_textarea" class="form-control font-monospace" rows="12" style="font-size: 12px;" placeholder='<div class="scrollable-table">&#10;  <h3>2026</h3>&#10;  ...&#10;</div>'></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="applyPastedHtml()">✔ Load Pasted HTML</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Row Modal -->
+  <div class="modal fade" id="editRowModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Edit Table Row</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="edit_row_index" />
+          <div class="row g-2 mb-2">
+            <div class="col-md-4">
+              <label class="form-label small">Quotation No.</label>
+              <input type="text" class="form-control form-control-sm" id="er_quot" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">BAC RES. No.</label>
+              <input type="text" class="form-control form-control-sm" id="er_bac" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">PR No.</label>
+              <input type="text" class="form-control form-control-sm" id="er_pr" />
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-md-3">
+              <label class="form-label small">ABC</label>
+              <input type="text" class="form-control form-control-sm" id="er_abc" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Mode</label>
+              <input type="text" class="form-control form-control-sm" id="er_mode" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Source of Fund</label>
+              <input type="text" class="form-control form-control-sm" id="er_fund" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Delivery Period</label>
+              <input type="text" class="form-control form-control-sm" id="er_delivery" />
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-md-4">
+              <label class="form-label small">Date Posted</label>
+              <input type="text" class="form-control form-control-sm" id="er_date" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">Quotation Period Until</label>
+              <input type="text" class="form-control form-control-sm" id="er_deadline" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">PDF Filename (tooltip)</label>
+              <input type="text" class="form-control form-control-sm" id="er_filename" />
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Download Link</label>
+            <input type="url" class="form-control form-control-sm" id="er_link" />
+          </div>
+          <div class="mb-0">
+            <label class="form-label small">Purpose</label>
+            <textarea class="form-control form-control-sm" id="er_purpose" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="saveEditedRow()">💾 Save Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Client ID Settings Modal -->
+  <div class="modal fade" id="settingsModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Google Drive OAuth Configuration</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label small">Google Cloud OAuth 2.0 Client ID</label>
+          <input type="text" class="form-control mb-2" id="input_client_id" placeholder="1234567890-abcdefg.apps.googleusercontent.com" />
+          <p class="small text-muted mb-0">
+            Saved locally in your browser's <code>localStorage</code>. Make sure your current origin
+            (<code id="current_origin_label"></code>) is added under <strong>Authorized JavaScript origins</strong> in Google Cloud Console.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveClientId()">Save Client ID</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Drive Folder Browser Modal -->
+  <div class="modal fade" id="folderModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Select Google Drive Folder</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <nav aria-label="breadcrumb" class="mb-0">
+              <ol class="breadcrumb mb-0 small" id="drive_breadcrumbs"></ol>
+            </nav>
+            <div class="input-group input-group-sm" style="max-width: 260px;">
+              <input type="text" class="form-control" id="folder_search_input" placeholder="Search folder name..." onkeydown="if(event.key==='Enter') searchDriveFolders()" />
+              <button class="btn btn-outline-secondary" onclick="searchDriveFolders()">Search</button>
+            </div>
+          </div>
+
+          <div id="folder_list_loading" class="text-center py-4 d-none">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <span class="ms-2 text-muted small">Loading Google Drive folders...</span>
+          </div>
+
+          <div class="list-group" id="folder_list_group"></div>
+        </div>
+        <div class="modal-footer justify-content-between">
+          <span class="small text-muted">Current: <strong id="modal_current_folder_name">My Drive</strong></span>
+          <div>
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="confirmSelectCurrentFolder()">
+              ✔ Use This Folder
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Libraries: Bootstrap, Google Identity Services, PDF.js, Tesseract.js -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <script>
+    // Configure PDF.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const MONTHS = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    const DEFAULT_TABLE_HEADER = `        <thead>
+          <tr>
+            <th width="9%"><strong>Quotation No.</strong></th>
+            <th width="5%">BAC RES. No.</th>
+            <th width="6%">PR No.</th>
+            <th width="21%"><strong>Purpose</strong></th>
+            <th width="10%"><strong>Approved Budget Contract (ABC)</strong></th>
+            <th width="8%"><strong>Mode of Procurement</strong></th>
+            <th width="6%"><strong>Source of Fund</strong></th>
+            <th width="7%"><strong>Delivery Period</strong></th>
+            <th width="10%"><strong>Date Posted</strong></th>
+            <th width="9%">Quoatation Period Until</th>
+            <th width="9%">Downloadable Links</th>
+          </tr>`;
+
+    function buildEmptyTemplate(year, month) {
+      return `<div class="scrollable-table">
+  <h3>${year}</h3>
+  <div class="scrollable-table">
+    <h4>${month}</h4>
+    <div class="scrollable-table">
+      <table id="proc-table2" class="display" width="100%">
+${DEFAULT_TABLE_HEADER}
+        </thead>
+      </table>
+    </div>
+  </div>
+</div>
+`;
+    }
+
+    // App State
+    const now = new Date();
+    let htmlContent = localStorage.getItem('procurement_html_content') || buildEmptyTemplate(now.getFullYear(), MONTHS[now.getMonth()]);
+    let loadedFileName = localStorage.getItem('procurement_html_filename') || 'SVP.thml';
+    let googleClientId = localStorage.getItem('google_oauth_client_id') || '';
+    let accessToken = null;
+    let tokenClient = null;
+
+    // Drive Folder Browser State
+    let folderStack = [{ id: 'root', name: 'My Drive' }];
+    let selectedFolder = null;
+    let drivePdfFiles = [];
+
+    // Init UI
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('current_origin_label').innerText = window.location.origin;
+      document.getElementById('input_client_id').value = googleClientId;
+      updateHtmlPreview();
+    });
+
+    // ---------------- Alerts ----------------
+    function showAlert(msg, type = 'success') {
+      const box = document.getElementById('alert_box');
+      box.className = `alert alert-${type} alert-dismissible fade show`;
+      document.getElementById('alert_msg').innerText = msg;
+      box.classList.remove('d-none');
+    }
+    function hideAlert() {
+      document.getElementById('alert_box').classList.add('d-none');
+    }
+
+    // ---------------- Settings (Client ID) ----------------
+    function saveClientId() {
+      const val = document.getElementById('input_client_id').value.trim();
+      googleClientId = val;
+      localStorage.setItem('google_oauth_client_id', val);
+      bootstrap.Modal.getInstance(document.getElementById('settingsModal')).hide();
+      showAlert('Google Client ID saved locally.', 'success');
+    }
+
+    // ---------------- Google OAuth Sign-In ----------------
+    function signInGoogle() {
+      if (!googleClientId) {
+        const modal = new bootstrap.Modal(document.getElementById('settingsModal'));
+        modal.show();
+        showAlert('Please enter your Google Cloud OAuth Client ID first.', 'warning');
+        return;
+      }
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        showAlert('Google Identity Services script is still loading or blocked. Check your internet connection.', 'danger');
+        return;
+      }
+
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: 'https://www.googleapis.com/auth/drive',
+        callback: (resp) => {
+          if (resp.error) {
+            showAlert('Google Sign-In error: ' + resp.error, 'danger');
+            return;
+          }
+          accessToken = resp.access_token;
+          document.getElementById('auth_badge').className = 'badge text-bg-success';
+          document.getElementById('auth_badge').innerText = 'Drive: Connected';
+          document.getElementById('btn_google_signin').classList.add('d-none');
+          document.getElementById('btn_pick_folder').classList.remove('d-none');
+          document.getElementById('btn_google_signout').classList.remove('d-none');
+          document.getElementById('drive_setup_hint').classList.add('d-none');
+          showAlert('Connected to Google Drive! Click "Select Drive Folder" to choose a directory.', 'success');
+          openFolderBrowser();
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: 'consent' });
+    }
+
+    function signOutGoogle() {
+      if (accessToken && window.google?.accounts?.oauth2) {
+        google.accounts.oauth2.revoke(accessToken, () => {});
+      }
+      accessToken = null;
+      document.getElementById('auth_badge').className = 'badge text-bg-secondary';
+      document.getElementById('auth_badge').innerText = 'Drive: Not Signed In';
+      document.getElementById('btn_google_signin').classList.remove('d-none');
+      document.getElementById('btn_pick_folder').classList.add('d-none');
+      document.getElementById('btn_google_signout').classList.add('d-none');
+      document.getElementById('drive_folder_bar').classList.add('d-none');
+      document.getElementById('drive_files_container').classList.add('d-none');
+    }
+
+    // ---------------- Drive Folder Browser ----------------
+    function openFolderBrowser() {
+      if (!accessToken) return signInGoogle();
+      folderStack = [{ id: 'root', name: 'My Drive' }];
+      const modal = new bootstrap.Modal(document.getElementById('folderModal'));
+      modal.show();
+      loadDriveFolders('root');
+    }
+
+    async function driveFetch(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(options.headers || {})
+        }
+      });
+      if (res.status === 401) {
+        signOutGoogle();
+        throw new Error('Google Drive session expired. Please sign in again.');
+      }
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Drive API error (${res.status}): ${errText}`);
+      }
+      return res;
+    }
+
+    async function loadDriveFolders(parentId, searchQuery = '') {
+      const loading = document.getElementById('folder_list_loading');
+      const list = document.getElementById('folder_list_group');
+      loading.classList.remove('d-none');
+      list.innerHTML = '';
+
+      renderBreadcrumbs();
+      const current = folderStack[folderStack.length - 1];
+      document.getElementById('modal_current_folder_name').innerText = current.name;
+
+      try {
+        let q = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+        if (searchQuery) {
+          q += ` and name contains '${searchQuery.replace(/'/g, "\\'")}'`;
+        } else {
+          q += ` and '${parentId}' in parents`;
+        }
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&orderBy=name&pageSize=100`;
+        const res = await driveFetch(url);
+        const data = await res.json();
+
+        if (!data.files || data.files.length === 0) {
+          list.innerHTML = '<div class="list-group-item text-muted small">No subfolders found here. You can still click "Use This Folder".</div>';
+        } else {
+          data.files.forEach(folder => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'list-group-item list-group-item-action folder-item d-flex justify-content-between align-items-center';
+            item.innerHTML = `<span>📁 <strong>${escapeHtml(folder.name)}</strong></span><span class="text-muted small">Open →</span>`;
+            item.onclick = () => {
+              folderStack.push({ id: folder.id, name: folder.name });
+              document.getElementById('folder_search_input').value = '';
+              loadDriveFolders(folder.id);
+            };
+            list.appendChild(item);
+          });
+        }
+      } catch (e) {
+        showAlert(e.message, 'danger');
+      } finally {
+        loading.classList.add('d-none');
+      }
+    }
+
+    function searchDriveFolders() {
+      const q = document.getElementById('folder_search_input').value.trim();
+      const current = folderStack[folderStack.length - 1];
+      loadDriveFolders(current.id, q);
+    }
+
+    function renderBreadcrumbs() {
+      const ol = document.getElementById('drive_breadcrumbs');
+      ol.innerHTML = '';
+      folderStack.forEach((f, idx) => {
+        const li = document.createElement('li');
+        li.className = 'breadcrumb-item' + (idx === folderStack.length - 1 ? ' active' : '');
+        if (idx === folderStack.length - 1) {
+          li.innerText = f.name;
+        } else {
+          const a = document.createElement('a');
+          a.href = '#';
+          a.innerText = f.name;
+          a.onclick = (e) => {
+            e.preventDefault();
+            folderStack = folderStack.slice(0, idx + 1);
+            loadDriveFolders(f.id);
+          };
+          li.appendChild(a);
+        }
+        ol.appendChild(li);
+      });
+    }
+
+    function confirmSelectCurrentFolder() {
+      selectedFolder = folderStack[folderStack.length - 1];
+      bootstrap.Modal.getInstance(document.getElementById('folderModal')).hide();
+      refreshCurrentFolder();
+    }
+
+    async function refreshCurrentFolder() {
+      if (!selectedFolder) return;
+      document.getElementById('drive_folder_bar').classList.remove('d-none');
+      document.getElementById('selected_folder_name').innerText = selectedFolder.name;
+
+      try {
+        const q = `'${selectedFolder.id}' in parents and mimeType = 'application/pdf' and trashed = false`;
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,webViewLink)&orderBy=name&pageSize=200`;
+        const res = await driveFetch(url);
+        const data = await res.json();
+        drivePdfFiles = (data.files || []).map(f => ({
+          ...f,
+          shareLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view?usp=sharing`
+        }));
+
+        document.getElementById('drive_pdf_count').innerText = `${drivePdfFiles.length} PDFs`;
+        renderDrivePdfTable();
+      } catch (e) {
+        showAlert(e.message, 'danger');
+      }
+    }
+
+    function renderDrivePdfTable() {
+      const wrap = document.getElementById('drive_files_container');
+      const tbody = document.getElementById('drive_files_tbody');
+      wrap.classList.remove('d-none');
+      tbody.innerHTML = '';
+
+      if (drivePdfFiles.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">No PDF files found in this folder.</td></tr>';
+        return;
+      }
+
+      drivePdfFiles.forEach((f, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'drive-file-row';
+        tr.innerHTML = `
+          <td class="small fw-semibold">${escapeHtml(f.name)}</td>
+          <td class="small">
+            <a href="${escapeAttr(f.shareLink)}" target="_blank" rel="noopener" class="text-truncate d-inline-block" style="max-width: 320px;">
+              ${escapeHtml(f.shareLink)}
+            </a>
+          </td>
+          <td class="text-end">
+            <button class="btn btn-outline-secondary btn-sm me-1" onclick="copyText('${escapeJs(f.shareLink)}')" title="Copy Share Link">🔗</button>
+            <button class="btn btn-primary btn-sm" onclick="scanDrivePdf(${idx})">🔍 Scan &amp; Review</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function scanDrivePdf(idx) {
+      const file = drivePdfFiles[idx];
+      if (!file) return;
+      try {
+        setOcrProgress(true, `Downloading "${file.name}" from Google Drive...`, 15);
+        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`);
+        const arrayBuf = await res.arrayBuffer();
+        const details = await extractAndParsePdf(arrayBuf, file.name);
+        populateReviewForm(details, file.shareLink);
+      } catch (e) {
+        showAlert(e.message, 'danger');
+      } finally {
+        setOcrProgress(false);
+      }
+    }
+
+    async function batchProcessDriveFolder() {
+      if (drivePdfFiles.length === 0) return;
+      const btn = document.getElementById('btn_batch_drive');
+      btn.disabled = true;
+      let added = 0;
+
+      try {
+        for (let i = 0; i < drivePdfFiles.length; i++) {
+          const file = drivePdfFiles[i];
+          setOcrProgress(true, `[${i + 1}/${drivePdfFiles.length}] Scanning "${file.name}"...`, Math.round(((i + 0.2) / drivePdfFiles.length) * 100));
+          const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`);
+          const arrayBuf = await res.arrayBuffer();
+          const details = await extractAndParsePdf(arrayBuf, file.name);
+          const row = buildTableRow(details, file.shareLink);
+          htmlContent = insertRowIntoHtml(htmlContent, row, details.date_posted);
+          added++;
+        }
+        saveHtmlState();
+        showAlert(`Batch complete! Added ${added} PDF(s) from "${selectedFolder.name}" into the HTML table.`, 'success');
+      } catch (e) {
+        showAlert(`Batch stopped after ${added} item(s): ${e.message}`, 'danger');
+      } finally {
+        setOcrProgress(false);
+        btn.disabled = false;
+      }
+    }
+
+    // ---------------- Local PDF ----------------
+    async function scanLocalPdf() {
+      const input = document.getElementById('local_pdf_input');
+      const link = document.getElementById('local_drive_link').value.trim();
+      if (!input.files || !input.files[0]) {
+        showAlert('Please select a local PDF file first.', 'warning');
+        return;
+      }
+      const file = input.files[0];
+      try {
+        setOcrProgress(true, `Reading "${file.name}"...`, 15);
+        const arrayBuf = await file.arrayBuffer();
+        const details = await extractAndParsePdf(arrayBuf, file.name);
+        populateReviewForm(details, link);
+      } catch (e) {
+        showAlert(e.message, 'danger');
+      } finally {
+        setOcrProgress(false);
+      }
+    }
+
+    // ---------------- Browser PDF.js + Tesseract.js OCR ----------------
+    function setOcrProgress(visible, text = '', pct = 0) {
+      const el = document.getElementById('ocr_progress');
+      if (!visible) {
+        el.classList.add('d-none');
+        return;
+      }
+      el.classList.remove('d-none');
+      document.getElementById('ocr_status_text').innerText = text;
+      document.getElementById('ocr_progress_bar').style.width = `${pct}%`;
+    }
+
+    async function extractAndParsePdf(arrayBuffer, filename) {
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const numPages = pdf.numPages;
+      const pagesToRead = [1];
+      if (numPages > 1) pagesToRead.push(2);
+      if (numPages > 2) pagesToRead.push(numPages);
+
+      const pageTexts = {};
+      for (let i = 0; i < pagesToRead.length; i++) {
+        const pno = pagesToRead[i];
+        const page = await pdf.getPage(pno);
+        const textContent = await page.getTextContent();
+        const selectable = textContent.items.map(it => it.str).join(' ').trim();
+
+        if (selectable.length > 80) {
+          pageTexts[pno] = selectable;
+          continue;
+        }
+
+        // Scanned PDF page -> render to canvas & OCR via Tesseract.js
+        setOcrProgress(true, `Running browser OCR on page ${pno} of ${filename}...`, 30 + i * 22);
+        const viewport = page.getViewport({ scale: 2.0 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const { data: { text } } = await Tesseract.recognize(canvas, 'eng');
+        pageTexts[pno] = text || '';
+      }
+
+      return parseProcurementDetails(pageTexts, filename);
+    }
+
+    function parseProcurementDetails(pageTexts, filename) {
+      const p1 = pageTexts[1] || '';
+      const p2 = pageTexts[2] || '';
+      const pageNums = Object.keys(pageTexts).map(Number);
+      const lastPno = pageNums.length ? Math.max(...pageNums) : 1;
+      const plast = pageTexts[lastPno] || '';
+      const combined = Object.values(pageTexts).join('\n');
+
+      const data = {
+        quotation_no: '',
+        bac_res_no: '',
+        pr_no: '',
+        purpose: '',
+        abc: '',
+        mode: 'NP-SVP',
+        fund_source: '',
+        delivery_period: '60 Calendar Days',
+        date_posted: '',
+        deadline: '',
+        pdf_filename: filename || 'document.pdf'
+      };
+
+      // 1. Quotation No.
+      let mQuot = combined.match(/(?:Reference\s*No\.?|Quotation\s*No\.?|RFQ\s*No\.?)[^\w]*(CLA-[A-Z0-9-]+)/i);
+      if (mQuot) {
+        data.quotation_no = mQuot[1].trim();
+      } else {
+        const mFn = (filename || '').match(/(CLA-[A-Z0-9-]+)/);
+        if (mFn) data.quotation_no = mFn[1].trim();
+      }
+
+      // 2. BAC RES No.
+      const mBac = (plast + '\n' + combined).match(/BAC\s*RES[^\n\r\d]*(\d{3}[-\s]?\d{2}[-\s]?\w+)/i);
+      if (mBac) {
+        let bac = mBac[1].trim().replace(/ /g, '-');
+        bac = bac.replace(/^(\d{3})(\d{2})-(\w+)$/, '$1-$2-$3');
+        bac = bac.replace(/^(\d{3})-(\d{2})(\w+)$/, '$1-$2-$3');
+        data.bac_res_no = bac;
+      }
+
+      // 3. PR No.
+      let mPr = (plast + '\n' + combined).match(/PR\s*(?:No\.?)?[^\w]*([0-9]{4}[-\s]?[0-9]{2,4}[-\s]?[0-9]{1,3})/i);
+      if (!mPr) {
+        mPr = (plast + '\n' + combined).match(/BAC\s*RES[\s\S]*?[\r\n]+\s*(?:NO[:.\s]*)?([0-9]{4}[-\s]?[0-9]{2,4}[-\s]?[0-9]{1,3})/i);
+      }
+      if (mPr) {
+        let pr = mPr[1].trim().replace(/ /g, '-');
+        if (/^\d{4}-\d{4}$/.test(pr)) pr = pr.slice(0, 7) + '-' + pr.slice(7);
+        else if (/^\d{4}-\d{3}$/.test(pr)) pr = pr.slice(0, 7) + '-0' + pr.slice(7);
+        else if (/^\d{6}-\d+$/.test(pr)) pr = pr.slice(0, 4) + '-' + pr.slice(4);
+        data.pr_no = pr;
+      }
+
+      // 4. Purpose
+      const mP2 = p2.match(/(?:Project|Pr[*\w]*)\s*Name:\s*([\s\S]+?)(?=\s+The\s+(?:Manager|Name|Business)|\s+Ple[^\s]*\s+(?:quote|mnte|lowest|price|your)|$)/i);
+      if (mP2) {
+        let raw = mP2[1].replace(/\s+/g, ' ').trim();
+        raw = raw.split(/\s+Ple[^\s]*\s+(?:quote|mnte|lowest|price|your)/i)[0].trim();
+        raw = raw.replace('Ro«f', 'Room').replace('Sadem Pgsonal Acci&m Inswarxe', 'Student Personal Accident Insurance');
+        if (raw.startsWith('the use of')) raw = 'For ' + raw;
+        data.purpose = raw;
+      }
+      if (p1.includes('University Library')) {
+        const mLib = p1.match(/For\s+the\s+use\s+of\s+University\s+Library[^\n\r()]*(\([^)]+\))?/i);
+        if (mLib) data.purpose = mLib[0].replace(/\s+/g, ' ').trim();
+      }
+      if (!data.purpose || data.purpose.length < 5) {
+        const mPurpose = p1.match(/Specification\s*[/[]?\s*Description\s*([\s\S]+?)\s+Budget\s+for/i);
+        if (mPurpose) {
+          let p = mPurpose[1].replace(/\s+/g, ' ').trim();
+          p = p.replace(/Please see the details.*?(?:RFQ\.?|$)/i, '').trim();
+          data.purpose = p;
+        }
+      }
+      if ((data.purpose.match(/\(/g) || []).length > (data.purpose.match(/\)/g) || []).length) {
+        data.purpose += ')';
+      }
+
+      // 5. ABC
+      let mAbc = p1.match(/Budget\s+for[\s\S]*?(?:Contract|of)?\s*([0-9]{1,3}(?:[,.][0-9]{3})+(?:\.[0-9]{2})?)/i);
+      if (!mAbc) {
+        mAbc = p2.match(/APPROVED\s+UNIT\s+COST\s*\(Php\)\s*([0-9]{1,3}(?:[,.][0-9]{3})+(?:\.[0-9]{2})?)/i);
+      }
+      if (mAbc) {
+        const raw = mAbc[1].replace(/\./g, ',');
+        const parts = raw.split(',');
+        const last = parts[parts.length - 1];
+        const num = parts.slice(0, -1).join(',') + '.' + last;
+        data.abc = `PHP ${num}`;
+      }
+
+      // 6. Mode
+      if (/Small\s*Value\s*Procurement/i.test(combined)) {
+        data.mode = 'NP-SVP';
+      }
+
+      // 7. Delivery Period
+      const mDeliv = combined.match(/DELIVERY\s*PERIOD\s*OF\s*(\d+\s*CALENDAR\s*DAYS?)/i);
+      if (mDeliv) {
+        let deliv = mDeliv[1].trim().toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+        if (deliv.endsWith('Day')) deliv += 's';
+        data.delivery_period = deliv;
+      }
+
+      // 8. Date Posted
+      const mDate = p2.match(/Date:\s*([A-Za-z]+)\s+([0-9IClOo]{1,2}),\s*(\d{4})/);
+      if (mDate) {
+        const month = mDate[1];
+        const day = mDate[2].replace(/[Il]/g, '1').replace(/[Oo]/g, '0');
+        const year = mDate[3];
+        data.date_posted = `${month} ${day}, ${year}`;
+      } else {
+        const mDFallback = p2.match(/Date:\s*([0-9]{1,2}),\s*(\d{4})/);
+        if (mDFallback) {
+          const day = mDFallback[1];
+          const year = mDFallback[2];
+          const mMo = p1.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}/i);
+          const month = mMo ? mMo[1][0].toUpperCase() + mMo[1].slice(1).toLowerCase() : MONTHS[new Date().getMonth()];
+          data.date_posted = `${month} ${day}, ${year}`;
+        } else {
+          const d = new Date();
+          data.date_posted = `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+        }
+      }
+
+      // 9. Deadline
+      let mDead = combined.match(/(?:not\s*later\s*than|deadline[^\n]*is\s*on)[^\w\n]*\s*(?:(?:Wednesday|Monday|Tuesday|Thursday|Friday|Saturday|Sunday)[^\w\n]*)?\s*([A-Za-z]+[^\w\n]*\d{1,2}[^\w\n]*\d{4}(?:[^\w\n]*at[^\w\n]*)?\d{1,2}[:.]?\d{2}\s*(?:noon|NN|AM|PM)?)/i);
+      if (!mDead) {
+        mDead = combined.match(/(?:Wednesday|Monday|Tuesday|Thursday|Friday|Saturday|Sunday)[^\w\n]*\s*([A-Za-z]+[^\w\n]*\d{1,2}[^\w\n]*\d{4}(?:[^\w\n]*at[^\w\n]*)?\d{1,2}[:.]?\d{2}\s*(?:noon|NN|AM|PM)?)/i);
+      }
+      if (mDead) {
+        let dead = mDead[1].replace(/[^\w\s:]/g, ' ').replace(/\s+/g, ' ').trim();
+        const mFmt = dead.match(/([A-Za-z]+)\s+(\d{1,2})\s+(\d{4})\s*(?:at)?\s*(\d{1,2})[:.]?(\d{2})?\s*(noon|NN|AM|PM)?/i);
+        if (mFmt) {
+          const mo = mFmt[1][0].toUpperCase() + mFmt[1].slice(1).toLowerCase();
+          const da = mFmt[2];
+          const yr = mFmt[3];
+          const hr = mFmt[4];
+          const mi = mFmt[5] || '00';
+          let nn = mFmt[6] || 'NN';
+          if (nn.toLowerCase() === 'noon') nn = 'NN';
+          dead = `${mo} ${da}, ${yr} ${hr}:${mi} ${nn.toUpperCase()}`;
+        }
+        data.deadline = dead;
+      }
+
+      return data;
+    }
+
+    // ---------------- Form Population & Submission ----------------
+    function populateReviewForm(details, link = '') {
+      document.getElementById('f_quot').value = details.quotation_no || '';
+      document.getElementById('f_bac').value = details.bac_res_no || '';
+      document.getElementById('f_pr').value = details.pr_no || '';
+      document.getElementById('f_abc').value = details.abc || '';
+      document.getElementById('f_mode').value = details.mode || 'NP-SVP';
+      document.getElementById('f_fund').value = details.fund_source || '';
+      document.getElementById('f_delivery').value = details.delivery_period || '60 Calendar Days';
+      document.getElementById('f_date').value = details.date_posted || '';
+      document.getElementById('f_deadline').value = details.deadline || '';
+      document.getElementById('f_purpose').value = details.purpose || '';
+      document.getElementById('f_filename').value = details.pdf_filename || '';
+      document.getElementById('f_link').value = link || '';
+      document.getElementById('review_form').classList.remove('d-none');
+      document.getElementById('review_form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function openEmptyReviewForm() {
+      const d = new Date();
+      populateReviewForm({
+        quotation_no: `CLA-SVP-${d.getFullYear()}-`,
+        mode: 'NP-SVP',
+        delivery_period: '60 Calendar Days',
+        date_posted: `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`
+      }, '');
+    }
+
+    function insertCurrentFormRow() {
+      const details = {
+        quotation_no: document.getElementById('f_quot').value.trim(),
+        bac_res_no: document.getElementById('f_bac').value.trim(),
+        pr_no: document.getElementById('f_pr').value.trim(),
+        abc: document.getElementById('f_abc').value.trim(),
+        mode: document.getElementById('f_mode').value.trim(),
+        fund_source: document.getElementById('f_fund').value.trim(),
+        delivery_period: document.getElementById('f_delivery').value.trim(),
+        date_posted: document.getElementById('f_date').value.trim(),
+        deadline: document.getElementById('f_deadline').value.trim(),
+        purpose: document.getElementById('f_purpose').value.trim(),
+        pdf_filename: document.getElementById('f_filename').value.trim() || `${document.getElementById('f_quot').value.trim()}.pdf`
+      };
+      const link = document.getElementById('f_link').value.trim();
+      const row = buildTableRow(details, link);
+      htmlContent = insertRowIntoHtml(htmlContent, row, details.date_posted);
+      saveHtmlState();
+      document.getElementById('review_form').classList.add('d-none');
+      showAlert(`Added "${details.quotation_no || 'entry'}" (${details.date_posted}) to the HTML table!`, 'success');
+    }
+
+    // ---------------- HTML Table Builder & Auto Year/Month ----------------
+    function buildTableRow(details, downloadLink) {
+      const pdfFn = details.pdf_filename || `${details.quotation_no}.pdf`;
+      return `          <tr>
+            <td><strong>${escapeHtml(details.quotation_no)}</strong></td>
+            <td><strong>${escapeHtml(details.bac_res_no)}</strong></td>
+            <td><strong>${escapeHtml(details.pr_no)}</strong></td>
+            <td><strong>${escapeHtml(details.purpose)}</strong></td>
+            <td>${escapeHtml(details.abc)}</td>
+            <td>${escapeHtml(details.mode)}</td>
+            <td>${escapeHtml(details.fund_source)}</td>
+            <td>${escapeHtml(details.delivery_period)}</td>
+            <td>${escapeHtml(details.date_posted)}</td>
+            <td>${escapeHtml(details.deadline)}</td>
+            <td>
+              <a
+                title='Download Share "${escapeAttr(pdfFn)}"'
+                href="${escapeAttr(downloadLink)}"
+                target="_blank"
+                rel="noopener"
+              >
+                Download
+              </a>
+            </td>
+          </tr>`;
+    }
+
+    function parseYearMonth(datePosted) {
+      if (datePosted) {
+        const clean = datePosted.replace(/,/g, '').trim();
+        const parts = clean.split(/\s+/);
+        if (parts.length >= 2) {
+          const monthCandidate = parts[0][0].toUpperCase() + parts[0].slice(1).toLowerCase();
+          const yearCandidate = parts[parts.length - 1];
+          if (MONTHS.includes(monthCandidate) && /^\d{4}$/.test(yearCandidate)) {
+            return { monthName: monthCandidate, yearStr: yearCandidate };
+          }
+        }
+      }
+      const d = new Date();
+      return { monthName: MONTHS[d.getMonth()], yearStr: String(d.getFullYear()) };
+    }
+
+    function buildMonthBlock(monthName, rowHtml) {
+      return `  <div class="scrollable-table">
+    <h4>${monthName}</h4>
+    <div class="scrollable-table">
+      <table id="proc-table2" class="display" width="100%">
+${DEFAULT_TABLE_HEADER}
+${rowHtml}
+        </thead>
+      </table>
+    </div>
+  </div>`;
+    }
+
+    function buildYearBlock(yearStr, monthName, rowHtml) {
+      return `<div class="scrollable-table">
+  <h3>${yearStr}</h3>
+${buildMonthBlock(monthName, rowHtml)}
+</div>`;
+    }
+
+    function insertRowIntoHtml(content, rowHtml, datePosted) {
+      const { monthName, yearStr } = parseYearMonth(datePosted);
+      const targetYear = parseInt(yearStr, 10);
+      const targetMonthIdx = MONTHS.indexOf(monthName);
+
+      // 1. Check if <h3>{yearStr}</h3> exists
+      const yearRegex = new RegExp(`<h3>\\s*${yearStr}\\s*<\\/h3>`, 'i');
+      const mYear = content.match(yearRegex);
+
+      if (!mYear) {
+        // Auto-create new Year + Month block in reverse-chronological order
+        const newYearBlock = buildYearBlock(yearStr, monthName, rowHtml);
+        const allYears = [...content.matchAll(/(?:<div[^>]*>\s*)?<h3>\s*(\d{4})\s*<\/h3>/gi)];
+        for (const match of allYears) {
+          const existingYear = parseInt(match[1], 10);
+          if (targetYear > existingYear) {
+            const idx = match.index;
+            return content.slice(0, idx) + newYearBlock + '\n' + content.slice(idx);
+          }
+        }
+        // If no existing year or targetYear is older than all existing years
+        if (allYears.length === 0) {
+          return newYearBlock + '\n' + content;
+        }
+        return content.trimEnd() + '\n' + newYearBlock + '\n';
+      }
+
+      // 2. Year exists — search within this year's slice (up to next <h3> or end)
+      const yearStart = mYear.index;
+      const afterYear = content.slice(yearStart + mYear[0].length);
+      const nextYearMatch = afterYear.match(/<h3>\s*\d{4}\s*<\/h3>/i);
+      const yearEnd = nextYearMatch ? yearStart + mYear[0].length + nextYearMatch.index : content.length;
+      const yearSlice = content.slice(yearStart, yearEnd);
+
+      const monthRegex = new RegExp(
+        `<h4>\\s*${monthName}\\s*<\\/h4>\\s*<div[^>]*>\\s*<table[^>]*>\\s*<thead>\\s*<tr>\\s*<th[^>]*>[\\s\\S]*?<\\/tr>`,
+        'i'
+      );
+      const mMonth = yearSlice.match(monthRegex);
+
+      if (mMonth) {
+        // Month exists -> insert row right after header <tr>...</tr>
+        const insertPos = yearStart + mMonth.index + mMonth[0].length;
+        return content.slice(0, insertPos) + '\n' + rowHtml + content.slice(insertPos);
+      }
+
+      // 3. Month does NOT exist under this year -> auto-create Month block in reverse-chronological order
+      const newMonthBlock = buildMonthBlock(monthName, rowHtml);
+      const allMonths = [...yearSlice.matchAll(/<div class="scrollable-table">\s*<h4>\s*([A-Za-z]+)\s*<\/h4>/gi)];
+      for (const m of allMonths) {
+        const existingMonthIdx = MONTHS.findIndex(x => x.toLowerCase() === m[1].toLowerCase());
+        if (existingMonthIdx !== -1 && targetMonthIdx > existingMonthIdx) {
+          const idx = yearStart + m.index;
+          return content.slice(0, idx) + newMonthBlock + '\n' + content.slice(idx);
+        }
+      }
+
+      // Insert right after <h3>{yearStr}</h3> if no newer month found
+      const afterH3 = yearStart + mYear[0].length;
+      return content.slice(0, afterH3) + '\n' + newMonthBlock + content.slice(afterH3);
+    }
+
+    // ---------------- File Load / Copy / Download ----------------
+    function loadHtmlFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      loadedFileName = file.name;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        htmlContent = e.target.result;
+        saveHtmlState();
+        showAlert(`Loaded "${file.name}" successfully.`, 'success');
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function openPasteHtmlModal() {
+      document.getElementById('paste_html_textarea').value = '';
+      new bootstrap.Modal(document.getElementById('pasteHtmlModal')).show();
+    }
+
+    function applyPastedHtml() {
+      const pasted = document.getElementById('paste_html_textarea').value.trim();
+      if (!pasted) {
+        showAlert('Please paste your existing HTML code first.', 'warning');
+        return;
+      }
+      htmlContent = pasted;
+      loadedFileName = 'pasted-svp.thml';
+      saveHtmlState();
+      bootstrap.Modal.getInstance(document.getElementById('pasteHtmlModal')).hide();
+      showAlert('Loaded your pasted HTML! New rows will be added on top of your existing entries.', 'success');
+    }
+
+    function saveHtmlState() {
+      localStorage.setItem('procurement_html_content', htmlContent);
+      localStorage.setItem('procurement_html_filename', loadedFileName);
+      updateHtmlPreview();
+    }
+
+    function updateHtmlPreview() {
+      const lines = htmlContent.split('\n').length;
+      const rows = (htmlContent.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || []).filter(r => /<td\b/i.test(r)).length;
+      document.getElementById('html_status_label').innerText = `${loadedFileName} (${rows} entries)`;
+      document.getElementById('html_line_count').innerText = lines;
+      document.getElementById('html_row_count').innerText = rows;
+      document.getElementById('html_code_preview').textContent = htmlContent;
+
+      const warnEl = document.getElementById('blank_html_warning');
+      if (warnEl) {
+        warnEl.classList.toggle('d-none', rows > 0);
+      }
+
+      renderWebPreview();
+    }
+
+    function switchPreviewMode(mode) {
+      const webBox = document.getElementById('web_preview_container');
+      const codeBox = document.getElementById('html_code_preview');
+      const btnWeb = document.getElementById('btn_mode_web');
+      const btnCode = document.getElementById('btn_mode_code');
+      const filterWrap = document.getElementById('filter_missing_wrap');
+      if (mode === 'web') {
+        webBox.classList.remove('d-none');
+        codeBox.classList.add('d-none');
+        filterWrap.classList.remove('d-none');
+        btnWeb.className = 'btn btn-primary';
+        btnCode.className = 'btn btn-outline-secondary';
+      } else {
+        webBox.classList.add('d-none');
+        codeBox.classList.remove('d-none');
+        filterWrap.classList.add('d-none');
+        btnWeb.className = 'btn btn-outline-secondary';
+        btnCode.className = 'btn btn-primary';
+      }
+    }
+
+    function renderWebPreview() {
+      const container = document.getElementById('web_preview_container');
+      const badge = document.getElementById('missing_cells_badge');
+      const onlyMissing = document.getElementById('filter_missing_only')?.checked;
+      if (!container) return;
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlContent, 'text/html');
+
+      let totalMissingCells = 0;
+      let dataRowIndex = 0;
+
+      // Add "Edit" column to header rows and highlight empty cells in data rows
+      doc.querySelectorAll('table').forEach(table => {
+        table.querySelectorAll('tr').forEach(tr => {
+          const ths = tr.querySelectorAll('th');
+          if (ths.length > 0) {
+            const th = doc.createElement('th');
+            th.textContent = 'Edit';
+            tr.appendChild(th);
+            return;
+          }
+
+          const tds = tr.querySelectorAll('td');
+          if (tds.length === 0) return;
+
+          const currentIdx = dataRowIndex++;
+          let rowMissing = false;
+
+          tds.forEach((td, colIdx) => {
+            if (colIdx === 6) return; // Source of Fund is normally optional
+            const text = td.textContent.replace(/\s+/g, ' ').trim();
+            const linkEl = colIdx === 10 ? td.querySelector('a') : null;
+            const href = linkEl ? (linkEl.getAttribute('href') || '').trim() : '';
+
+            if (!text || (colIdx === 10 && !href)) {
+              td.classList.add('cell-missing');
+              if (!text) td.textContent = 'EMPTY';
+              else td.innerHTML = `${td.innerHTML} <span class="badge text-bg-danger">NO LINK</span>`;
+              rowMissing = true;
+              totalMissingCells++;
+            }
+          });
+
+          if (rowMissing) {
+            tr.classList.add('row-has-missing');
+          } else if (onlyMissing) {
+            tr.style.display = 'none';
+          }
+
+          const editTd = doc.createElement('td');
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = rowMissing ? 'btn btn-danger btn-sm py-0 px-2' : 'btn btn-outline-secondary btn-sm py-0 px-2';
+          btn.textContent = rowMissing ? 'Fix' : 'Edit';
+          btn.setAttribute('onclick', `openEditRowModal(${currentIdx})`);
+          editTd.appendChild(btn);
+          tr.appendChild(editTd);
+        });
+      });
+
+      container.innerHTML = doc.body.innerHTML;
+
+      if (totalMissingCells > 0) {
+        badge.className = 'badge text-bg-danger';
+        badge.innerText = `⚠ ${totalMissingCells} empty cell(s) found`;
+      } else {
+        badge.className = 'badge text-bg-success';
+        badge.innerText = '✅ No empty required cells';
+      }
+    }
+
+    function openEditRowModal(rowIdx) {
+      const trMatches = [...htmlContent.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)]
+        .filter(m => /<td\b/i.test(m[0]));
+      const match = trMatches[rowIdx];
+      if (!match) {
+        showAlert('Could not locate this row in HTML source.', 'danger');
+        return;
+      }
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(`<table><tbody>${match[0]}</tbody></table>`, 'text/html');
+      const tds = doc.querySelectorAll('td');
+      const getVal = (i) => (tds[i] ? tds[i].textContent.replace(/\s+/g, ' ').trim() : '');
+      const aTag = tds[10] ? tds[10].querySelector('a') : null;
+      const titleAttr = aTag ? (aTag.getAttribute('title') || '') : '';
+      const fnMatch = titleAttr.match(/"([^"]+)"/);
+
+      document.getElementById('edit_row_index').value = rowIdx;
+      document.getElementById('er_quot').value = getVal(0);
+      document.getElementById('er_bac').value = getVal(1);
+      document.getElementById('er_pr').value = getVal(2);
+      document.getElementById('er_purpose').value = getVal(3);
+      document.getElementById('er_abc').value = getVal(4);
+      document.getElementById('er_mode').value = getVal(5);
+      document.getElementById('er_fund').value = getVal(6);
+      document.getElementById('er_delivery').value = getVal(7);
+      document.getElementById('er_date').value = getVal(8);
+      document.getElementById('er_deadline').value = getVal(9);
+      document.getElementById('er_link').value = aTag ? (aTag.getAttribute('href') || '').trim() : '';
+      document.getElementById('er_filename').value = fnMatch ? fnMatch[1] : `${getVal(0)}.pdf`;
+
+      new bootstrap.Modal(document.getElementById('editRowModal')).show();
+    }
+
+    function saveEditedRow() {
+      const rowIdx = parseInt(document.getElementById('edit_row_index').value, 10);
+      const trMatches = [...htmlContent.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)]
+        .filter(m => /<td\b/i.test(m[0]));
+      const match = trMatches[rowIdx];
+      if (!match) return;
+
+      const details = {
+        quotation_no: document.getElementById('er_quot').value.trim(),
+        bac_res_no: document.getElementById('er_bac').value.trim(),
+        pr_no: document.getElementById('er_pr').value.trim(),
+        purpose: document.getElementById('er_purpose').value.trim(),
+        abc: document.getElementById('er_abc').value.trim(),
+        mode: document.getElementById('er_mode').value.trim(),
+        fund_source: document.getElementById('er_fund').value.trim(),
+        delivery_period: document.getElementById('er_delivery').value.trim(),
+        date_posted: document.getElementById('er_date').value.trim(),
+        deadline: document.getElementById('er_deadline').value.trim(),
+        pdf_filename: document.getElementById('er_filename').value.trim()
+      };
+      const link = document.getElementById('er_link').value.trim();
+      const newRow = buildTableRow(details, link).trimStart();
+
+      htmlContent = htmlContent.slice(0, match.index) + newRow + htmlContent.slice(match.index + match[0].length);
+      saveHtmlState();
+      bootstrap.Modal.getInstance(document.getElementById('editRowModal')).hide();
+      showAlert(`Updated row "${details.quotation_no || 'entry'}"!`, 'success');
+    }
+
+    function toggleHtmlPreview() {
+      document.getElementById('html_preview_wrap').classList.toggle('d-none');
+    }
+
+    function resetHtmlTemplate() {
+      const d = new Date();
+      loadedFileName = 'SVP.thml';
+      htmlContent = buildEmptyTemplate(d.getFullYear(), MONTHS[d.getMonth()]);
+      saveHtmlState();
+      showAlert('Reset to blank current-month template.', 'info');
+    }
+
+    async function copyWholeHtml() {
+      try {
+        await navigator.clipboard.writeText(htmlContent);
+        showAlert('Copied entire HTML code to clipboard!', 'success');
+      } catch (e) {
+        showAlert('Clipboard copy failed: ' + e.message, 'danger');
+      }
+    }
+
+    async function copyText(txt) {
+      try {
+        await navigator.clipboard.writeText(txt);
+        showAlert('Share link copied to clipboard.', 'info');
+      } catch (e) {
+        showAlert('Copy failed: ' + e.message, 'danger');
+      }
+    }
+
+    function downloadHtmlFile() {
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = loadedFileName || 'SVP.thml';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function saveHtmlToDrive() {
+      if (!accessToken) {
+        showAlert('Please sign in with Google Drive first.', 'warning');
+        signInGoogle();
+        return;
+      }
+
+      const defaultName = loadedFileName || 'SVP.thml';
+      const fileName = prompt('Enter filename to save in Google Drive:', defaultName);
+      if (!fileName || !fileName.trim()) return;
+      const cleanName = fileName.trim();
+      const targetFolderId = selectedFolder ? selectedFolder.id : 'root';
+      const targetFolderName = selectedFolder ? selectedFolder.name : 'My Drive';
+
+      try {
+        showAlert(`Saving "${cleanName}" to "${targetFolderName}"...`, 'info');
+
+        // Check if file already exists in target folder
+        const q = `'${targetFolderId}' in parents and name = '${cleanName.replace(/'/g, "\\'")}' and trashed = false`;
+        const searchRes = await driveFetch(
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)`
+        );
+        const searchData = await searchRes.json();
+        const existing = (searchData.files || [])[0];
+
+        const boundary = '-------procurement_html_upload_boundary';
+        const metadata = existing
+          ? { name: cleanName, mimeType: 'text/html' }
+          : { name: cleanName, mimeType: 'text/html', parents: [targetFolderId] };
+
+        const body =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: text/html; charset=UTF-8\r\n\r\n` +
+          `${htmlContent}\r\n` +
+          `--${boundary}--`;
+
+        const uploadUrl = existing
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart&fields=id,name,webViewLink`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink`;
+
+        const res = await fetch(uploadUrl, {
+          method: existing ? 'PATCH' : 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': `multipart/related; boundary=${boundary}`
+          },
+          body
+        });
+
+        if (res.status === 403) {
+          throw new Error('Permission denied. Click "Sign Out" and "Sign in with Google Drive" again to grant Drive write access.');
+        }
+        if (!res.ok) {
+          throw new Error(`Upload failed (${res.status}): ${await res.text()}`);
+        }
+
+        const saved = await res.json();
+        loadedFileName = cleanName;
+        saveHtmlState();
+        showAlert(
+          `${existing ? 'Updated' : 'Saved'} "${saved.name}" in Google Drive (${targetFolderName})!`,
+          'success'
+        );
+      } catch (e) {
+        showAlert(e.message, 'danger');
+      }
+    }
+
+    // ---------------- Escaping Helpers ----------------
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function escapeAttr(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function escapeJs(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+  </script>
+</body>
+</html>
