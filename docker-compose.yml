@@ -1,0 +1,9 @@
+services:
+  procurement-web:
+    build: .
+    container_name: procurement-web
+    ports:
+      - "8085:80"
+    env_file:
+      - .env
+    restart: unless-stopped

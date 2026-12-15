@@ -2,9 +2,14 @@
 __pycache__/
 *.py[cod]
 
+# Local secrets & generated runtime config
+.env
+config.js
+
 # Local procurement PDFs and HTML data files
 *.pdf
 *.thml
+SVP.html
 04142026/
 11122026/
 11182026/
